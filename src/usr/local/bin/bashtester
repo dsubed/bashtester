@@ -112,6 +112,19 @@ check_file_exists() {
   fi
 }
 
+check_file_not_exists() {
+  local function_name=${FUNCNAME[1]}
+  local file_path=$1
+  if [ -f "$file_path" ]; then
+    color_echo "red" "Assertion failed: $function_name: file '$file_path' exists"
+    _failing_test "$function_name"
+    exit_code=1
+  else
+    color_echo "green" "Assertion passed: $function_name"
+    _passed_test "$function_name"
+  fi
+}
+
 
 
 #########################
@@ -130,7 +143,9 @@ run_tests() {
     if [[ "$special_functions" != *"$fcn"* ]]; then
       color_block blue "Starting test: \"$fcn\" in $1"
       $fcn
-      echo Function "$fcn" exited with code $?
+      if [ "$exit_code" -ne 0 ]; then
+        color_echo "red" "Test $fcn failed."
+      fi
       color_block blue "Finished test: \"$fcn\" in $1"
     fi
   done
@@ -184,8 +199,7 @@ fi
 
 path=$(realpath "$path")
 color_echo "light_blue" "BashTester running tests in: $path"
-export TEST_PATH="$path"
-
+#set -e
 if [ -d "$path" ]; then
   for test_file in "$path"/*.test; do
     test_files+=($(basename "$test_file"))
@@ -220,4 +234,5 @@ else
 fi
 
 color_line "light_blue"
+
 exit $exit_code
