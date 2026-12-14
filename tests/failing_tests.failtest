@@ -1,0 +1,25 @@
+#!/bin/bash
+# a standard test for the bashtester framework
+
+before_all(){
+    echo "All of these tests should fail, they exists to verify that they fail. Running them is expected to produce failures."
+}
+
+
+failing_assert_equal_test(){
+    assert_equal "fail" "pass"
+     echo "assert_equal_test exited with code $?"
+}
+
+failing_assert_not_equal_test(){
+    assert_not_equal "fail" "fail"
+}
+
+failing_check_last_command_test(){
+    false
+    check_last_command 0
+}
+
+failing_check_file_exists_test(){
+    check_file_exists "/non/existent/file"
+}

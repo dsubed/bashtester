@@ -19,38 +19,70 @@ LIGHT_GRAY='\033[0;37m'
 WHITE='\033[1;37m'
 NC='\033[0m' # No Color
 
-##############
+
+##################### 
 ## help functions
-########
+#####################
 
+get_color() {
+  local color=$(echo "$1" | tr '[:lower:]' '[:upper:]')
+  echo ${!color}
+}
 
-failing_test(){
+color_block() {
+  color=$1
+  block=$2
+  color_line "$color"
+  echo -e "$(get_color $color)$block${NC}"
+  color_line "$color"
+}
+
+color_echo() {
+  color=$1
+  message=$2
+  echo -e "$(get_color $color)$message${NC}"
+}
+
+color_line() {
+  color=$1
+  echo -e "$(get_color $color)--------------------------------------------------------------------------------------------${NC}"
+}
+
+ _failing_test(){
+  color_echo "light_red" "Test failed: ${FUNCNAME[2]}"
   faulty_tests+=("${FUNCNAME[2]}")
 }
 
+_passed_test(){
+  color_echo "light_purple" "Test passed: ${FUNCNAME[2]}"
+  passed_tests+=("${FUNCNAME[2]}")
+}
+
 assert_equal() {
-  local testname=$1
-  local expected=$2
-  local actual=$3
+  local function_name=${FUNCNAME[1]}
+  local expected=$1
+  local actual=$2
   if [ "$expected" != "$actual" ]; then
-    echo -e "${RED}Assertion failed: $testname: expected '$expected', got '$actual'${NC}"
-    failing_test "$testname"
+    color_echo "red" "Assertion failed: $function_name: expected '$expected', got '$actual'"
+    _failing_test "${function_name}"
     exit_code=1
   else
-    echo -e "${GREEN}Assertion passed: $testname${NC}"
+    color_echo "light_green" "Assertion passed: $function_name"
+    _passed_test "$function_name"
   fi
 }
 
 assert_not_equal() {
-  local testname=$1
-  local expected=$2
-  local actual=$3
+  local function_name=${FUNCNAME[1]}
+  local expected=$1
+  local actual=$2
   if [ "$expected" == "$actual" ]; then
-    echo -e "${RED}Assertion failed: $testname: expected '$expected' to not equal '$actual'${NC}"
-    failing_test "$testname"
+    color_echo "red" "Assertion failed: $function_name: expected '$expected' to not equal '$actual'"
+    _failing_test "$function_name"
     exit_code=1 
   else
-    echo -e "${GREEN}Assertion passed: $testname${NC}"
+    color_echo "light_green" "Assertion passed: $function_name"
+    _passed_test "$function_name"
   fi
 }
 
@@ -58,22 +90,29 @@ check_last_command(){
   last_command_exit=$?
   local expected_exit=$1
   function_name=${FUNCNAME[1]}
-  assert_equal "Check command in: $function_name" "$expected_exit" "$last_command_exit"
+  assert_equal "$expected_exit" "$last_command_exit"
+  if [ "$?" != "0" ]; then
+    _failing_test "$function_name"
+    exit_code=1
+  else
+    _passed_test "$function_name"
+  fi
 }
 
-color_block() {
-  color=$1
-  block=$2
-  write_line "$color"
-  echo -e "${!color}$block${NC}"
-  write_line "$color"
+check_file_exists() {
+  local function_name=${FUNCNAME[1]}
+  local file_path=$1
+  if [ ! -f "$file_path" ]; then
+    color_echo "red" "Assertion failed: $function_name: file '$file_path' does not exist"
+    _failing_test "$function_name"
+    exit_code=1
+  else
+    color_echo "green" "Assertion passed: $function_name"
+    _passed_test "$function_name"
+  fi
 }
 
-write_line() {
-  color=$1
-  color=$(echo "$color" | tr '[:lower:]' '[:upper:]')
-  echo -e "${!color}--------------------------------------------------------------------------------------------${NC}"
-}
+
 
 #########################
 ## Internal functions
@@ -91,6 +130,7 @@ run_tests() {
     if [[ "$special_functions" != *"$fcn"* ]]; then
       color_block blue "Starting test: \"$fcn\" in $1"
       $fcn
+      echo Function "$fcn" exited with code $?
       color_block blue "Finished test: \"$fcn\" in $1"
     fi
   done
@@ -120,6 +160,20 @@ get_fcn_list() {
 #########################
 
 
+## Stat variables
+exit_code=0
+number_of_tests=0
+test_files=()
+
+# for future use: tracking passed and faulty test files and tests
+# passed_test_files=()
+# faulty_test_files=()
+# passed_tests=()
+# faulty_tests=()
+
+#export stat_file="$path/stat_file" 
+
+
 # If no path is provided, use the current directory
 if [ -n "$1" ]; then
   # run all files named *.test in $path
@@ -129,41 +183,41 @@ else
 fi
 
 path=$(realpath "$path")
-echo -e "${LIGHT_BLUE}BashTester running tests in: $path${NC}"
+color_echo "light_blue" "BashTester running tests in: $path"
 export TEST_PATH="$path"
-
-## Stat variables
-exit_code=0
-number_of_tests=0
-test_files=()
-faulty_tests=()
-
 
 if [ -d "$path" ]; then
   for test_file in "$path"/*.test; do
     test_files+=($(basename "$test_file"))
-    echo -e "${YELLOW}Running test file: $test_file${NC}"
+    color_echo "yellow" "Running test file: $test_file"
     run_tests "$test_file"
-    echo -e "${YELLOW}Test file $test_file has been executed.${NC}"
+
+    color_echo "yellow" "Test file $test_file has been executed."
+    color_line "yellow"
   done
-elif [ -f "$path" ] && [[ "$path" == *.test ]]; then
-  echo -e "${YELLOW}Running test file: $path${NC}"
+elif [ -f "$path" ] && [[ "$path" == *test ]]; then
+  color_echo "yellow" "Running test file: $path"
   test_files+=($(basename "$path"))
   run_tests "$path"
-  echo -e "${YELLOW}Test file $path has been executed.${NC}"
+  color_echo "yellow" "Test file $path has been executed."
+  color_line "yellow"
 else
-  echo -e "${RED}Error: Directory $path does not exist.${NC}"
+  color_echo "red" "Error: Directory $path does not exist."
   exit 1
 fi
 
 cd $(dirname "$0")
 
-  echo -e "${GREEN}Test files executed: ${test_files[@]}${NC}"
+color_line "light_blue"
+color_echo "light_blue" "Execution summary:"
+color_echo "light_blue" "Test files executed: ${test_files[@]}"
 if [ $exit_code -eq 0 ]; then
-  echo -e "${GREEN}All tests passed!${NC}"
+ color_block "green" "All tests passed!"
 else
-  echo -e "${RED}Some tests failed.${NC}"
-  echo -e "${RED}Faulty tests: ${faulty_tests[@]}${NC}"
+  #color_block "green" "Passed tests: ${passed_tests[@]}"
+  color_block "red" "Some tests failed."
+  # Faulty tests: ${faulty_tests[@]}"
 fi
 
+color_line "light_blue"
 exit $exit_code
